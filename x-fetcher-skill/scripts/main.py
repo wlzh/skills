@@ -262,9 +262,9 @@ def main():
         try:
             markdown_content = fetch_x.generate_markdown(result, tweet_id, username, url)
 
-            # 获取媒体 URL
+            # 获取媒体 URL（普通推文用 media；X Article 用正文内嵌图 article_images）
             content = result.get('content', {})
-            media_urls = content.get('media', [])
+            media_urls = content.get('media', []) or content.get('article_images', [])
 
             # 确定输出目录
             dir_path = ensure_output_dir(output_path, username)

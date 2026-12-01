@@ -1,6 +1,7 @@
 ---
 name: x-fetcher
-description: 抓取 X (Twitter) 推文和长文章的命令行工具。支持普通推文（文字、图片、视频链接）和 X Article 长文章（完整正文，Markdown 格式），自动保存为 Markdown 文件。基于 Jane-xiaoer/x-fetcher 项目。Use when user mentions "抓取推文", "下载推文", "保存 X 文章", "fetch tweet", or provides x.com/twitter.com URLs.
+version: 1.1.0
+description: 抓取 X (Twitter) 推文和长文章的命令行工具。支持普通推文（文字、图片、视频链接）和 X Article 长文章（完整正文 + 内嵌图片按正文顺序，Markdown 格式），自动保存为 Markdown 文件。基于 Jane-xiaoer/x-fetcher 项目。Use when user mentions "抓取推文", "下载推文", "保存 X 文章", "fetch tweet", or provides x.com/twitter.com URLs.
 ---
 
 # X Fetcher
@@ -169,6 +170,8 @@ python3 ${SKILL_DIR}/scripts/main.py <url> --json
 ```
 
 **文件结构**: `{output_dir}/{username}/{tweet-id}.md`
+
+**X Article 内嵌图（v1.1.0）**: 解析 `article.content.blocks`(Draft.js) + `entityMap`(MEDIA) + `media_entities[].media_info.original_img_url`，按正文 block 顺序输出 `![内嵌图N](原图URL)`；`--download-media` 一并下载内嵌图并改写为本地路径。JSON 输出在 `content.article_images` 给出有序 URL 列表。封面图仍是独立字段（远程 URL）。
 
 ## 工作原理
 

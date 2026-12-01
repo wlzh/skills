@@ -58,18 +58,74 @@ def fetch_via_syndication(tweet_id):
         print(f"  syndication 错误: {e}", file=sys.stderr)
     return None
 
+def extract_article_media(article):
+    """从 X Article 提取按正文出现顺序的内嵌图片 URL 列表。
+    解析 Draft.js 结构：content.blocks + content.entityMap(MEDIA) +
+    media_entities[].media_info.original_img_url（后者直接给出原图地址）。"""
+    if not article:
+        return []
+    entity_map = {str(e.get("key")): e.get("value", {}) for e in article.get("content", {}).get("entityMap", [])}
+    media_id_to_url = {}
+    for m in article.get("media_entities", []) or []:
+        mid = str(m.get("media_id", ""))
+        url = (m.get("media_info", {}) or {}).get("original_img_url")
+        if mid and url:
+            media_id_to_url[mid] = url
+
+    ordered = []
+    for block in article.get("content", {}).get("blocks", []):
+        for er in block.get("entityRanges", []) or []:
+            val = entity_map.get(str(er.get("key")))
+            if val and val.get("type") == "MEDIA":
+                items = (val.get("data", {}) or {}).get("mediaItems", []) or [{}]
+                url = media_id_to_url.get(str(items[0].get("mediaId", "")))
+                if url:
+                    ordered.append(url)
+    return ordered
+
 def extract_article_content(article):
-    """从 X Article 中提取完整内容"""
+    """从 X Article 中提取完整内容（文本 + 内嵌媒体，按 block 顺序）"""
     if not article:
         return None
 
     content_blocks = article.get("content", {}).get("blocks", [])
+    entity_map = {str(e.get("key")): e.get("value", {}) for e in article.get("content", {}).get("entityMap", [])}
+    media_id_to_url = {}
+    for m in article.get("media_entities", []) or []:
+        mid = str(m.get("media_id", ""))
+        url = (m.get("media_info", {}) or {}).get("original_img_url")
+        if mid and url:
+            media_id_to_url[mid] = url
 
-    # 拼接所有文本块
+    # 拼接所有文本块 + 内嵌媒体
     paragraphs = []
+    img_index = 0
     for block in content_blocks:
         text = block.get("text", "").strip()
         block_type = block.get("type", "unstyled")
+        entity_ranges = block.get("entityRanges", []) or []
+
+        # 内嵌媒体块（图片）：输出 markdown 图片，保持正文顺序
+        emitted_media = False
+        for er in entity_ranges:
+            val = entity_map.get(str(er.get("key")))
+            if val and val.get("type") == "MEDIA":
+                items = (val.get("data", {}) or {}).get("mediaItems", []) or [{}]
+                url = media_id_to_url.get(str(items[0].get("mediaId", "")))
+                if url:
+                    img_index += 1
+                    paragraphs.append(f"![内嵌图{img_index}]({url})")
+                    emitted_media = True
+        if emitted_media:
+            continue
+
+        # 链接实体：文本行即 URL 时转 markdown 链接
+        if entity_ranges:
+            val = entity_map.get(str(entity_ranges[0].get("key")))
+            if val and val.get("type") == "LINK":
+                href = (val.get("data", {}) or {}).get("url", "")
+                if href and text and ("http" in text or text.endswith(href)):
+                    text = f"[{text}]({href})"
 
         if text:
             # 根据类型添加格式
@@ -110,6 +166,7 @@ def format_output(data, source):
                 "title": article.get("title", ""),
                 "preview": article.get("preview_text", ""),
                 "full_text": extract_article_content(article),
+                "article_images": extract_article_media(article),
                 "cover_image": article.get("cover_media", {}).get("media_info", {}).get("original_img_url"),
                 "author": tweet.get("author", {}).get("name", ""),
                 "username": tweet.get("author", {}).get("screen_name", ""),
