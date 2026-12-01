@@ -252,13 +252,27 @@ class ImageGenerator:
                 logger.error(f"❌ 轮询失败: {e}")
                 raise
 
+    # Gemini 图像 API 只接受枚举字面量；不在表内的取最近邻（2026-11-28 修复：21:9 曾被 gcd 约成 7:3 导致 400）
+    _SUPPORTED_ASPECT_RATIOS = [
+        "1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9",
+    ]
+
     def _size_to_aspect_ratio(self, size: str) -> str:
-        """Convert size string like '7680x4320' to aspect ratio like '16:9'."""
+        """Convert size string like '7680x4320' to a Gemini-supported aspect ratio enum like '16:9'."""
         try:
             w, h = map(int, size.lower().split("x"))
             from math import gcd
             g = gcd(w, h)
-            return f"{w // g}:{h // g}"
+            exact = f"{w // g}:{h // g}"
+            if exact in self._SUPPORTED_ASPECT_RATIOS:
+                return exact
+
+            def _value(ratio: str) -> float:
+                rw, rh = ratio.split(":")
+                return int(rw) / int(rh)
+
+            target = w / h
+            return min(self._SUPPORTED_ASPECT_RATIOS, key=lambda r: abs(_value(r) - target))
         except Exception:
             return "1:1"
 
